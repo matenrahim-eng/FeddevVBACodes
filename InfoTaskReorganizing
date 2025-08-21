@@ -1,0 +1,96 @@
+Option Explicit
+
+Sub ReorganizeRowsToColumns_UseDEF()
+    Dim wsSrc As Worksheet, wsOut As Worksheet
+    Dim lastRow As Long, r As Long
+    Dim dictRows As Object, dictCols As Object
+    Dim rowKey As String, colKey As String, cleanColKey As String
+    Dim iRow As Long, iCol As Long
+    Dim k As Variant
+    Dim arrD As Variant, arrE As Variant, arrF As Variant  ' D=Name, E=Regarding, F=Information
+    
+    ' Set sheets
+    Set wsSrc = ThisWorkbook.ActiveSheet
+    On Error Resume Next
+    Set wsOut = ThisWorkbook.Worksheets("Output")
+    If wsOut Is Nothing Then
+        Set wsOut = ThisWorkbook.Worksheets.Add
+        wsOut.Name = "Output"
+    Else
+        wsOut.Cells.Clear
+    End If
+    On Error GoTo 0
+    
+    ' Find last used row based on cols D:F only
+    lastRow = Application.Max( _
+        wsSrc.Cells(wsSrc.Rows.Count, "D").End(xlUp).Row, _
+        wsSrc.Cells(wsSrc.Rows.Count, "E").End(xlUp).Row, _
+        wsSrc.Cells(wsSrc.Rows.Count, "F").End(xlUp).Row)
+    If lastRow < 2 Then
+        MsgBox "No data found in columns D:F starting row 2.", vbExclamation
+        Exit Sub
+    End If
+    
+    ' Read only D, E, F into arrays, ignore A:B:C completely
+    arrD = wsSrc.Range("D2:D" & lastRow).Value   ' Name
+    arrE = wsSrc.Range("E2:E" & lastRow).Value   ' Regarding
+    arrF = wsSrc.Range("F2:F" & lastRow).Value   ' Information
+    
+    ' Dictionaries
+    Set dictRows = CreateObject("Scripting.Dictionary")
+    Set dictCols = CreateObject("Scripting.Dictionary")
+    
+    ' Collect unique row keys (Regarding from E) and column keys (Name from D)
+    For r = 1 To UBound(arrD, 1)
+        rowKey = Trim(CStr(arrE(r, 1)))  ' Regarding
+        colKey = Trim(CStr(arrD(r, 1)))  ' Name
+        
+        If Len(rowKey) > 0 And Len(colKey) > 0 Then
+            ' Normalize colKey: keep only left part before "|" if present
+            If InStr(colKey, "|") > 0 Then
+                cleanColKey = Trim(Left(colKey, InStr(colKey, "|") - 1))
+            Else
+                cleanColKey = colKey
+            End If
+            
+            If Not dictRows.Exists(rowKey) Then dictRows(rowKey) = dictRows.Count + 1
+            If Not dictCols.Exists(cleanColKey) Then dictCols(cleanColKey) = dictCols.Count + 1
+        End If
+    Next r
+    
+    ' Write headers to Output
+    wsOut.Cells(1, 1).Value = "Regarding"
+    For Each k In dictCols.Keys
+        wsOut.Cells(1, dictCols(k) + 1).Value = k
+    Next k
+    
+    ' Write row headers
+    For Each k In dictRows.Keys
+        wsOut.Cells(dictRows(k) + 1, 1).Value = k
+    Next k
+    
+    ' Fill values
+    For r = 1 To UBound(arrD, 1)
+        rowKey = Trim(CStr(arrE(r, 1)))         ' Regarding
+        colKey = Trim(CStr(arrD(r, 1)))         ' Name
+        
+        If Len(rowKey) > 0 And Len(colKey) > 0 Then
+            If InStr(colKey, "|") > 0 Then
+                cleanColKey = Trim(Left(colKey, InStr(colKey, "|") - 1))
+            Else
+                cleanColKey = colKey
+            End If
+            
+            If dictRows.Exists(rowKey) And dictCols.Exists(cleanColKey) Then
+                iRow = dictRows(rowKey) + 1
+                iCol = dictCols(cleanColKey) + 1
+                wsOut.Cells(iRow, iCol).Value = arrF(r, 1) ' Information from F
+            End If
+        End If
+    Next r
+    
+    MsgBox "Done. Data reorganized from D:E:F to the 'Output' sheet.", vbInformation
+End Sub
+
+
+
